@@ -1,4 +1,4 @@
-![Prompt Terminal for Obsidian. Ask your vault. See the source. A search finds the new survey date and links to the original trail notes.](./docs/overview.png)
+![Prompt Terminal, an Obsidian plugin for desktop. Ask your vault. See the source. A search finds the new survey date and links to the original trail notes.](./docs/overview.png)
 
 <p align="center">
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
@@ -8,7 +8,7 @@
   <a href="#privacy"><strong>Privacy</strong></a>
 </p>
 
-**Prompt Terminal** puts an AI agent in your Obsidian sidebar. Search old notes, follow citations and review proposed edits.
+**Prompt Terminal is a community plugin for Obsidian desktop.** Ask questions in the sidebar, jump to cited notes, and review edits before applying them.
 
 <details>
 <summary><strong>See the sidebar</strong> · Welcome, slash commands and vault search</summary>
@@ -73,10 +73,12 @@ Enable **Workflow sources** and select a work log with headings like `## 2026-06
 
 Note access starts off. **Active note** shares the path. Enable **Attach full active note** separately for each profile to include the text automatically. Search can request specific notes and snippets.
 
-Your provider handles model discovery and prompts. Hosted services may require an account and charge fees. Codex uses local CLI credentials. Daily workflows can read a selected external log and run a configured local helper. Keys use SecretStorage. Chat history stays in plaintext on this device. No plugin telemetry. [Access details](./docs/access.md)
+- **Network** — Your selected provider lists models and processes prompts, chat history and requested note content. OpenAI, Anthropic, Codex and other hosted services may require an account and charge fees. Ollama can run locally.
+- **Outside the vault** — Codex uses the CLI login file for authentication. Optional local settings in `~/.prompt-terminal/` can configure a trusted helper. With approval, `/today` can use its output and a dated section of a selected external work log to draft a daily note.
+- **Storage** — API keys use Obsidian SecretStorage. Chat history stays in plaintext on this device. No plugin telemetry. [Access details](./docs/access.md)
 
 ## Build
 
 With Node 22, run `npm ci` and `npm run check`. Install the three files from `dist/`.
 
-[MIT license](./LICENSE)
+[MIT license](./LICENSE) · [Obsidian logo](https://obsidian.md/brand) is a trademark of Obsidian.

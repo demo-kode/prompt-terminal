@@ -1,0 +1,348 @@
+.theme-dark .pt-terminal {
+  --pt-blue: #77baff;
+  --pt-sky: #a4e4ff;
+  --pt-console: #0b1320;
+}
+.theme-light .pt-terminal {
+  --pt-blue: #1461b8;
+  --pt-sky: #007895;
+  --pt-console: #f0f6ff;
+}
+.pt-terminal {
+  --pt-tint: color-mix(in srgb, var(--pt-accent) 12%, transparent);
+  --pt-edge: color-mix(in srgb, var(--pt-accent) 38%, transparent);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  gap: 12px;
+  font: var(--pt-size)/1.55 var(--font-monospace);
+  color: var(--text-normal);
+  padding: 12px;
+}
+.pt-terminal.pt-compact {
+  gap: 5px;
+  line-height: 1.3;
+  padding: 6px;
+}
+.pt-terminal .pt-row,
+.pt-actions,
+.pt-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.pt-terminal button {
+  font: inherit;
+  max-width: 100%;
+  height: auto;
+  padding: 3px 6px;
+  box-shadow: none;
+  background: var(--background-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.pt-terminal .pt-row button:first-child,
+.pt-terminal button:hover,
+.pt-terminal button:focus-visible {
+  background: var(--pt-tint);
+  color: var(--pt-accent);
+}
+.pt-bar .pt-row {
+  justify-content: space-between;
+}
+.pt-bar .pt-row button:nth-child(2) {
+  flex-grow: 1;
+}
+.pt-bar .pt-row:not(:last-child) {
+  margin-bottom: 5px;
+}
+.pt-bar {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.pt-bar,
+.pt-feed {
+  overflow-wrap: anywhere;
+}
+.pt-feed {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  user-select: text;
+}
+.pt-muted,
+.pt-feed details {
+  font-size: 0.9em;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+}
+.pt-feed summary {
+  cursor: pointer;
+}
+.pt-error,
+.pt-del {
+  color: var(--text-error);
+}
+.pt-add {
+  color: var(--text-success);
+}
+.pt-sigil,
+.pt-command,
+.pt-note,
+.pt-answer a,
+.pt-feed summary::marker,
+.pt-answer :not(pre) > code {
+  color: var(--pt-accent);
+}
+.pt-sigil,
+.pt-command {
+  font-weight: 700;
+}
+.pt-answer :not(pre) > code {
+  background: var(--pt-tint);
+}
+.pt-note,
+.pt-user {
+  white-space: pre-wrap;
+}
+.pt-user {
+  margin: 1em 0 0.5em;
+  font-weight: 600;
+}
+.pt-answer {
+  margin-block: 8px;
+}
+.pt-answer pre,
+.pt-diff {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pt-diff {
+  max-height: 60vh;
+  overflow: auto;
+  font-family: var(--font-monospace);
+}
+.pt-answer table {
+  display: block;
+  overflow: auto;
+}
+.pt-hints {
+  max-height: 35%;
+  overflow: auto;
+}
+.pt-hints button {
+  width: 100%;
+  text-align: left;
+  white-space: pre;
+}
+.pt-hints:empty,
+.pt-no-welcome .pt-welcome {
+  display: none;
+}
+.pt-welcome {
+  container-type: inline-size;
+  padding-block: 1.75em;
+}
+.pt-logo {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  color: var(--pt-accent);
+}
+.pt-terminal .pt-art {
+  font:
+    bold min(3.85cqi, 17px)/1.06 "Liberation Mono",
+    "Courier New",
+    monospace;
+  white-space: pre;
+  letter-spacing: 0;
+  overflow-wrap: normal;
+  margin: 0;
+  padding: 0;
+  background: linear-gradient(
+    125deg,
+    var(--pt-sky),
+    var(--pt-accent) 62%,
+    color-mix(in srgb, var(--pt-accent) 75%, #385cff)
+  );
+  -webkit-text-stroke: 0.35px
+    color-mix(in srgb, var(--pt-accent) 68%, transparent);
+  background-clip: text;
+  color: transparent;
+}
+.pt-caption {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  margin-top: 1.05em;
+  text-transform: uppercase;
+  font-size: 0.77em;
+  font-weight: 600;
+  letter-spacing: 0.4em;
+}
+.pt-caption::before,
+.pt-caption::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--pt-edge);
+}
+.pt-shortcuts {
+  margin: 1.6em auto 0;
+  max-width: 32ch;
+}
+.pt-terminal .pt-shortcuts button {
+  display: grid;
+  grid-template-columns: 11ch minmax(0, 1fr);
+  width: 100%;
+  padding: 0.32em 0.5em;
+  text-align: left;
+  white-space: normal;
+  color: var(--text-muted);
+  background: transparent;
+}
+.pt-terminal .pt-shortcuts button:is(:hover, :focus-visible) {
+  color: var(--text-normal);
+  background: var(--pt-tint);
+}
+@container (width < 23ch) {
+  .pt-terminal .pt-shortcuts button {
+    grid-template-columns: 1fr;
+  }
+  .pt-shortcuts button span + span {
+    display: none;
+  }
+}
+.pt-compact .pt-welcome {
+  padding-block: 0.5em;
+}
+.pt-compact .pt-shortcuts {
+  margin-top: 0.8em;
+}
+.pt-terminal .pt-line {
+  background: var(--pt-console);
+  border-top: 1px solid var(--pt-edge);
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 0.65em;
+  margin: 0 -12px -12px;
+  padding: 0.8em 12px;
+  cursor: text;
+  line-height: 1.5;
+}
+.pt-compact .pt-line {
+  margin: 0 -6px -6px;
+  padding: 0.5em 6px;
+}
+.pt-line:focus-within {
+  border-color: var(--pt-accent);
+}
+.pt-terminal .pt-send {
+  background: transparent;
+  color: var(--pt-accent);
+  padding: 0 0.25em;
+  font-size: 1em;
+  line-height: inherit;
+}
+.pt-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.pt-terminal .pt-field textarea,
+.pt-terminal .pt-mirror {
+  display: block;
+  margin: 0;
+  box-sizing: border-box;
+  padding: 0 1ch 0 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  width: 100%;
+  color: var(--text-normal);
+  font: inherit;
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+.pt-terminal .pt-field textarea {
+  height: auto;
+  field-sizing: content;
+  min-height: 1lh;
+  max-height: 6lh;
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: none;
+  caret-color: var(--pt-accent);
+}
+.pt-terminal .pt-field textarea:focus {
+  box-shadow: none;
+  outline: none;
+}
+.pt-mirror {
+  position: absolute;
+  inset: 0 0 auto;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.pt-terminal .pt-block textarea:focus {
+  caret-color: transparent;
+}
+.pt-cursor {
+  position: absolute;
+  width: 1ch;
+  height: 1.15em;
+  margin-top: 0.16em;
+  background: var(--pt-accent);
+  opacity: 0.75;
+}
+.pt-block:focus-within .pt-cursor {
+  visibility: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pt-block:focus-within .pt-cursor {
+    animation: pt-blink 1.1s steps(1) infinite;
+  }
+}
+@keyframes pt-blink {
+  55% {
+    opacity: 0;
+  }
+}
+@media (forced-colors: active) {
+  .pt-terminal .pt-art {
+    color: CanvasText;
+  }
+  .pt-terminal .pt-block textarea:focus {
+    caret-color: auto;
+  }
+  .pt-block:focus-within .pt-cursor {
+    display: none;
+  }
+}
+.pt-hints {
+  overscroll-behavior: contain;
+}
+.pt-group + .pt-group {
+  margin-top: 0.5em;
+  border-top: 1px solid var(--pt-edge);
+}
+.pt-group-label {
+  padding: 0.55em 6px 0.3em;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.pt-terminal .pt-hints button[aria-selected="true"] {
+  background: var(--pt-tint);
+  color: var(--text-normal);
+  box-shadow: inset 3px 0 var(--pt-accent);
+}

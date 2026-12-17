@@ -1,0 +1,24 @@
+{
+  "name": "prompt-terminal",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "check": "npm run build && npm test && node audit.mjs"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.16.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "diff": "^9.0.0",
+    "markdown-it": "^15.1.0"
+  }
+}

@@ -1,4 +1,4 @@
-import { cleanBase } from "./endpoints";
+import { cleanBase, recipientId } from "./endpoints";
 export const services = [
   "Codex",
   "OpenAI",
@@ -113,7 +113,10 @@ export function destination(p: Profile) {
 }
 export function removeProfile(s: Local, p: Profile) {
   if (s.profiles.length < 2) return;
-  const keep = (grant: string) => JSON.parse(grant)[0] !== p.id;
+  const keep = (grant: string) => {
+    const id = recipientId(grant);
+    return id !== undefined && id !== p.id;
+  };
   s.profiles = s.profiles.filter((item) => item.id !== p.id);
   s.vaultReaders = s.vaultReaders.filter(keep);
   s.fullNoteReaders = s.fullNoteReaders.filter(keep);

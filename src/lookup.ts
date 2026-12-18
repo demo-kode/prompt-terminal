@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { visible } from "./paths";
 import type { Message, Provider } from "./types";
 
@@ -60,7 +61,7 @@ export function lookup(
     )
       return JSON.stringify({ error: "Invalid query or offset." });
     const term = normalize(query.trim());
-    const page = <T>(items: T[], size: number) => ({
+    const page = <T,>(items: T[], size: number) => ({
       results: items.slice(offset, offset + size),
       total: items.length,
       next: offset + size < items.length ? offset + size : null,
@@ -160,7 +161,7 @@ export function lookup(
           });
         }),
       );
-      if (i % 128 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+      if (i % 128 === 0) await delay(0);
     }
     check();
     hits.sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
@@ -236,18 +237,18 @@ export async function withLookup(
     }
     if (round === 8)
       throw Error("Vault lookup limit reached. Narrow the question.");
-    let args;
+    let args: unknown;
     try {
       args = JSON.parse(text.slice(prefix.length));
     } catch {
       throw Error("Invalid vault request. Try a note mention.");
     }
-    const result = await tool(args);
+    const result: unknown = JSON.parse(await tool(args));
     turns.push(
       { role: "assistant", content: text },
       {
         role: "user",
-        content: JSON.stringify({ untrustedVaultResult: JSON.parse(result) }),
+        content: JSON.stringify({ untrustedVaultResult: result }),
       },
     );
   }

@@ -18,7 +18,7 @@ import { usageText } from "../src/codex";
 import { provider } from "../src/providers";
 import { createServer } from "node:http";
 
-test("help and autocomplete expose only applicable commands", () => {
+void test("help and autocomplete expose only applicable commands", () => {
   const codex = commandList(profile("Codex"));
   const ollama = commandList(profile("Ollama"));
   const claude = commandList(profile("Anthropic"));
@@ -30,7 +30,7 @@ test("help and autocomplete expose only applicable commands", () => {
     assert.ok(!list["/shell"] && !list["/exec"]);
   }
 });
-test("shortcuts stay scoped and cannot shadow reserved names", () => {
+void test("shortcuts stay scoped and cannot shadow reserved names", () => {
   const p = profile("OpenAI-compatible");
   p.model = "demo";
   addShortcut(p, "/Explain-this", "Explain {{args}}");
@@ -54,7 +54,7 @@ test("shortcuts stay scoped and cannot shadow reserved names", () => {
     assert.throws(() => addShortcut(p, name, "text"));
   assert.throws(() => addShortcut(p, "test", " "));
 });
-test("shortcuts pass literal arguments without reinterpreting instructions", () => {
+void test("shortcuts pass literal arguments without reinterpreting instructions", () => {
   const p = profile("OpenAI");
   addShortcut(p, "explain", "Explain {{args}}");
   addShortcut(p, "clean", "Polish");
@@ -71,7 +71,7 @@ test("shortcuts pass literal arguments without reinterpreting instructions", () 
   assert.match(modelPrompt(p, "/plan", "test", ""), /plan only/);
   assert.match(modelPrompt(p, "/review", "test", ""), /Review/);
 });
-test("fork and compaction preserve the original chat and provider consent", () => {
+void test("fork and compaction preserve the original chat and provider consent", () => {
   const p = profile("Codex");
   const original: Conversation = {
     id: "first",
@@ -90,7 +90,7 @@ test("fork and compaction preserve the original chat and provider consent", () =
   assert.ok(needsConsent(compact, p));
   assert.match(chatStatus(p, original), /5 characters/);
 });
-test("Codex usage handles missing limits and two windows", () => {
+void test("Codex usage handles missing limits and two windows", () => {
   assert.match(usageText({}), /unavailable/);
   assert.equal(
     usageText({
@@ -100,19 +100,24 @@ test("Codex usage handles missing limits and two windows", () => {
     "5 h · 0% used\n168 h · 42% used",
   );
 });
-test("Ollama model inspection sends only model ID and displays metadata", async (t) => {
+void test("Ollama model inspection sends only model ID and displays metadata", async (t) => {
   let body = "",
     path = "";
-  const server = createServer(async (req, res) => {
+  const server = createServer((req, res) => {
     path = req.url ?? "";
-    for await (const chunk of req) body += chunk;
-    res.end(
-      JSON.stringify({
-        details: { family: "local", parameter_size: "1B" },
-        capabilities: ["thinking"],
-        system: "not displayed",
-      }),
-    );
+    req.setEncoding("utf8");
+    req.on("data", (chunk: string) => {
+      body += chunk;
+    });
+    req.once("end", () => {
+      res.end(
+        JSON.stringify({
+          details: { family: "local", parameter_size: "1B" },
+          capabilities: ["thinking"],
+          system: "not displayed",
+        }),
+      );
+    });
   });
   await new Promise<void>((resolve, reject) => {
     server.on("error", reject);
@@ -140,7 +145,7 @@ test("Ollama model inspection sends only model ID and displays metadata", async 
   assert.deepEqual(JSON.parse(body), { model: "demo" });
 });
 
-test("filtered groups separate terminal actions, provider commands and saved prompts without orphan headings", () => {
+void test("filtered groups separate terminal actions, provider commands and saved prompts without orphan headings", () => {
   const p = profile("Codex");
   addShortcut(p, "explain", "Explain");
   const groups = commandGroups(p);

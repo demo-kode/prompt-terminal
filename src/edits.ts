@@ -1,3 +1,4 @@
+import { isList, isRecord } from "./validation";
 import { visible } from "./paths";
 import { validate, type Change, type Store } from "./workflow";
 
@@ -27,26 +28,24 @@ function parse(answer: string): Patch[] {
   } catch {
     throw Error("Incomplete edit proposal. Nothing applied.");
   }
-  if (!Array.isArray(items) || !items.length || items.length > limit)
+  if (!isList(items) || !items.length || items.length > limit)
     throw Error("Expected edits to 1–" + limit + " notes. Nothing applied.");
-  for (const item of items) {
-    if (
-      !item ||
-      typeof item.path !== "string" ||
-      !visible(item.path) ||
-      !(
-        (Object.keys(item).length === 2 &&
-          typeof item.append === "string" &&
-          item.append.length) ||
-        (Object.keys(item).length === 3 &&
-          typeof item.find === "string" &&
-          item.find.length &&
-          typeof item.replace === "string")
+  return items.map((item): Patch => {
+    if (isRecord(item) && typeof item.path === "string" && visible(item.path)) {
+      const { path, append, find, replace } = item;
+      const count = Object.keys(item).length;
+      if (count === 2 && typeof append === "string" && append)
+        return { path, append };
+      if (
+        count === 3 &&
+        typeof find === "string" &&
+        find &&
+        typeof replace === "string"
       )
-    )
-      throw Error("Invalid edit proposal. Nothing applied.");
-  }
-  return items;
+        return { path, find, replace };
+    }
+    throw Error("Invalid edit proposal. Nothing applied.");
+  });
 }
 
 // Only paths shared during this request can appear in a proposal.

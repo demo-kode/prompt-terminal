@@ -5,10 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkedNote } from "../src/paths";
 import { lookup, withLookup } from "../src/lookup";
+import { isList, isRecord, parseObject } from "../src/validation";
 import { defaults, recipient, profile, type Message } from "../src/types";
 
 const noop = () => {};
-test("vault access requires a separate grant for the profile and endpoint", () => {
+void test("vault access requires a separate grant for the profile and endpoint", () => {
   const s = defaults();
   const p = profile("OpenAI-compatible");
   s.search = true;
@@ -22,7 +23,7 @@ test("vault access requires a separate grant for the profile and endpoint", () =
   assert.ok(!s.vaultReaders.includes(recipient(profile(p.service))));
   assert.ok(s.vaultReaders.includes(recipient({ ...p, model: "changed" })));
 });
-test("find older notes by path or content, page results and limit text returned", async () => {
+void test("find older notes by path or content, page results and limit text returned", async () => {
   const files = Array.from(
     { length: 54 },
     (_, i) => "Archive/Day " + i + ".md",
@@ -40,22 +41,31 @@ test("find older notes by path or content, page results and limit text returned"
     noop,
   );
   const request = async (action: string, query: string, offset = 0) =>
-    JSON.parse(await tool({ action, query, offset }));
+    parseObject(await tool({ action, query, offset }));
   const list = await request("list", "archive");
+  assert(isList(list.results));
   assert.equal(list.results.length, 50);
-  assert.equal((await request("list", "archive", list.next)).results.length, 4);
+  assert.equal(list.next, 50);
+  const page = await request("list", "archive", list.next);
+  assert(isList(page.results));
+  assert.equal(page.results.length, 4);
   assert.equal(reads.length, 0);
   const hit = await request("search", "ARCHIVE Alpha");
   assert.equal(hit.total, 1);
+  assert(isList(hit.results) && isRecord(hit.results[0]));
   assert.equal(hit.results[0].path, files[32]);
+  assert(typeof hit.results[0].snippet === "string");
   assert.ok(hit.results[0].snippet.length <= 310);
   const note = await request("read", files[32]);
+  assert(typeof note.text === "string");
   assert.equal(note.text.length, 12000);
+  assert.equal(note.next, 12000);
   const tail = await request("read", files[32], note.next);
   assert.equal(tail.next, null);
+  assert(typeof tail.text === "string");
   assert.equal(note.text + tail.text, "project alpha " + "x".repeat(13000));
 });
-test("reject arbitrary operations, hidden paths, traversal, unlisted files and invalid offsets", async () => {
+void test("reject arbitrary operations, hidden paths, traversal, unlisted files and invalid offsets", async () => {
   const files = [
     "../outside.md",
     "/etc/file.md",
@@ -72,19 +82,19 @@ test("reject arbitrary operations, hidden paths, traversal, unlisted files and i
     noop,
   );
   for (const query of [...files, "unknown.md"])
-    assert.ok(JSON.parse(await tool({ action: "read", query })).error);
+    assert.ok(parseObject(await tool({ action: "read", query })).error);
   for (const action of ["shell", "write", "delete"])
-    assert.ok(JSON.parse(await tool({ action, query: "Allowed.md" })).error);
+    assert.ok(parseObject(await tool({ action, query: "Allowed.md" })).error);
   assert.ok(
-    JSON.parse(await tool({ action: "read", query: "Allowed.md", offset: -1 }))
+    parseObject(await tool({ action: "read", query: "Allowed.md", offset: -1 }))
       .error,
   );
   assert.deepEqual(
-    JSON.parse(await tool({ action: "list", query: "" })).results,
+    parseObject(await tool({ action: "list", query: "" })).results,
     ["Allowed.md"],
   );
 });
-test("reject links to files outside the vault", async (t) => {
+void test("reject links to files outside the vault", async (t) => {
   const base = await mkdtemp(join(tmpdir(), "pt-vault-"));
   t.after(() => rm(base, { recursive: true }));
   const root = join(base, "notes");
@@ -95,7 +105,7 @@ test("reject links to files outside the vault", async (t) => {
   await assert.rejects(checkedNote(root, "link.md"));
   await checkedNote(root, "inside.md");
 });
-test("revocation during a read stops its result before sharing", async () => {
+void test("revocation during a read stops its result before sharing", async () => {
   let enabled = true;
   const tool = lookup(
     ["Sample.md"],
@@ -110,7 +120,7 @@ test("revocation during a read stops its result before sharing", async () => {
   );
   await assert.rejects(tool({ action: "read", query: "Sample.md" }), /revoked/);
 });
-test("ordinary streaming answers need no reads and no follow-up request", async () => {
+void test("ordinary streaming answers need no reads and no follow-up request", async () => {
   let calls = 0,
     answer = "";
   await withLookup(
@@ -128,7 +138,7 @@ test("ordinary streaming answers need no reads and no follow-up request", async 
   assert.equal(calls, 1);
   assert.equal(answer, "Hello");
 });
-test("tool request split across chunks stays out of streamed output and persistent messages", async () => {
+void test("tool request split across chunks stays out of streamed output and persistent messages", async () => {
   const messages: Message[] = [{ role: "user", content: "Find a note" }];
   let answer = "";
   await withLookup(
@@ -138,10 +148,9 @@ test("tool request split across chunks stays out of streamed output and persiste
         delta('REQUEST {"action":"read","query":"Sample.md"}');
         return;
       }
-      assert.equal(
-        JSON.parse(history.at(-1)!.content).untrustedVaultResult.text,
-        "fixture",
-      );
+      const result = parseObject(history.at(-1)!.content).untrustedVaultResult;
+      assert(isRecord(result));
+      assert.equal(result.text, "fixture");
       delta("Found it.");
     },
     "chat",
@@ -154,7 +163,7 @@ test("tool request split across chunks stays out of streamed output and persiste
   assert.equal(answer, "Found it.");
 });
 
-test("lists filter unavailable files before pagination and report only returned paths", async () => {
+void test("lists filter unavailable files before pagination and report only returned paths", async () => {
   const reports: string[] = [];
   const files = Array.from(
     { length: 52 },
@@ -167,14 +176,14 @@ test("lists filter unavailable files before pagination and report only returned 
     noop,
     async (path) => path !== files[0],
   );
-  const listed = JSON.parse(await run({ action: "list", query: "" }));
+  const listed = parseObject(await run({ action: "list", query: "" }));
   assert.equal(listed.total, 51);
   assert.deepEqual(listed.results, files.slice(1, 51));
   assert(!reports.join("").includes(files[0]));
   assert(!reports.join("").includes(files[51]));
   assert(reports.join("").includes(files[50]));
 });
-test("search activity identifies actual snippet sources without logging their text", async () => {
+void test("search activity identifies actual snippet sources without logging their text", async () => {
   const reports: string[] = [];
   const files = Array.from({ length: 10 }, (_, i) => "N" + i + ".md");
   const run = lookup(
@@ -183,9 +192,10 @@ test("search activity identifies actual snippet sources without logging their te
     (label) => reports.push(label),
     noop,
   );
-  const result = JSON.parse(
+  const result = parseObject(
     await run({ action: "search", query: "subject", offset: 8 }),
   );
+  assert(isList(result.results));
   assert.equal(result.results.length, 2);
   assert.deepEqual(reports.slice(1), [
     "Shared snippet · N8.md",
@@ -194,7 +204,7 @@ test("search activity identifies actual snippet sources without logging their te
   assert(!reports.join("").includes("private text"));
 });
 
-test("daily lookup scopes editable paths to existing, visible results without reading bodies", async () => {
+void test("daily lookup scopes editable paths to existing, visible results without reading bodies", async () => {
   const shared: string[] = [];
   const tool = lookup(
     ["old.md", "today.md", "link.md", "other.md"],
@@ -211,9 +221,9 @@ test("daily lookup scopes editable paths to existing, visible results without re
     },
   );
   assert.deepEqual(
-    JSON.parse(await tool({ action: "daily", query: "this week" })).results,
+    parseObject(await tool({ action: "daily", query: "this week" })).results,
     ["today.md"],
   );
-  assert(JSON.parse(await tool({ action: "daily", query: "bad" })).error);
+  assert(parseObject(await tool({ action: "daily", query: "bad" })).error);
   assert.deepEqual(shared, ["today.md"]);
 });

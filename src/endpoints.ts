@@ -1,6 +1,12 @@
+import { hasControl, isList } from "./validation";
+
 // Keep the original spelling for valid SecretStorage IDs.
 export function validBase(value: string) {
-  if (!/^https?:\/\/[^/]/i.test(value) || /[\s\\?#\x00-\x1f]/.test(value))
+  if (
+    !/^https?:\/\/[^/]/i.test(value) ||
+    /[\s\\?#]/.test(value) ||
+    hasControl(value)
+  )
     return false;
   try {
     const url = new URL(value);
@@ -19,16 +25,23 @@ export function validBase(value: string) {
 export function cleanBase(value: string) {
   return validBase(value) ? value : "";
 }
-export function validRecipient(value: string) {
+export function recipientId(value: string) {
   try {
-    const parts = JSON.parse(value);
-    return (
-      Array.isArray(parts) &&
+    const parts: unknown = JSON.parse(value);
+    if (
+      isList(parts) &&
       parts.length === 3 &&
+      typeof parts[0] === "string" &&
+      typeof parts[1] === "string" &&
       typeof parts[2] === "string" &&
       (!parts[2] || validBase(parts[2]))
-    );
+    )
+      return parts[0];
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+export function validRecipient(value: string) {
+  return recipientId(value) !== undefined;
 }

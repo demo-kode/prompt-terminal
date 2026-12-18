@@ -1,10 +1,12 @@
+import { hasControl } from "./validation";
 import { lstat, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
 export function visible(path: string) {
   return (
     /\.md$/i.test(path) &&
-    !/[\\:\x00-\x1f]/.test(path) &&
+    !/[\\:]/.test(path) &&
+    !hasControl(path) &&
     !isAbsolute(path) &&
     !path.split("/").some((p) => !p || p.startsWith("."))
   );

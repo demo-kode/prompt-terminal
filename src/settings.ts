@@ -1,3 +1,4 @@
+import { webUtils } from "electron";
 import { validBase } from "./endpoints";
 import { addShortcut, shortcuts } from "./commands";
 import { confirmAction } from "./render";
@@ -7,6 +8,7 @@ import {
   Notice,
   PluginSettingTab,
   Setting,
+  requireApiVersion,
   SuggestModal,
   TFile,
   TFolder,
@@ -16,7 +18,6 @@ import {
   profile,
   services,
   type Service,
-  type Profile,
   destination,
   recipient,
   removeProfile,
@@ -109,6 +110,10 @@ export class Preferences extends PluginSettingTab {
   constructor(readonly terminal: TerminalPlugin) {
     super(terminal.app, terminal);
   }
+  getSettingDefinitions() {
+    return sections(this.terminal, () => this.update());
+  }
+  // Obsidian 1.11 and 1.12 still call display().
   display() {
     settings(this.terminal, this.containerEl);
   }
@@ -122,27 +127,55 @@ export class Options extends Modal {
     settings(this.terminal, this.contentEl);
   }
 }
+type Row = {
+  id?: string;
+  name: string;
+  desc: string;
+  render: (setting: Setting) => void;
+};
+type Section = { type: "group"; heading: string; items: Row[] };
+
+// Reuse the same controls and persistence callbacks in /settings and older hosts.
 function settings(plugin: TerminalPlugin, el: HTMLElement) {
   el.empty();
+  for (const group of sections(plugin, () => settings(plugin, el))) {
+    new Setting(el).setName(group.heading).setHeading();
+    for (const item of group.items)
+      item.render(new Setting(el).setName(item.name).setDesc(item.desc));
+  }
+}
+
+function sections(plugin: TerminalPlugin, redraw: () => void): Section[] {
+  const groups: Section[] = [];
+  const heading = (name: string) => {
+    groups.push({ type: "group", heading: name, items: [] });
+  };
+  const row = (name: string, render: Row["render"], desc = "", id?: string) => {
+    groups[groups.length - 1].items.push({ name, desc, render, id });
+  };
   const s = plugin.local,
     app = plugin.app;
   const refresh = () => {
     plugin.save();
-    settings(plugin, el);
+    redraw();
   };
-  const row = (name: string, desc = "") =>
-    new Setting(el).setName(name).setDesc(desc);
   const text = (
     name: string,
     value: string,
     save: (v: string) => void,
     desc = "",
   ) =>
-    row(name, desc).addText((t) =>
-      t.setValue(value).onChange((v) => {
-        save(v.trim());
-        plugin.save();
-      }),
+    row(
+      name,
+      (r) => {
+        r.addText((t) =>
+          t.setValue(value).onChange((v) => {
+            save(v.trim());
+            plugin.save();
+          }),
+        );
+      },
+      desc,
     );
   const toggle = (
     name: string,
@@ -150,72 +183,88 @@ function settings(plugin: TerminalPlugin, el: HTMLElement) {
     save: (v: boolean) => void,
     desc = "",
   ) =>
-    row(name, desc).addToggle((t) =>
-      t.setValue(value).onChange((v) => {
-        save(v);
-        plugin.save();
-      }),
+    row(
+      name,
+      (r) => {
+        r.addToggle((t) =>
+          t.setValue(value).onChange((v) => {
+            save(v);
+            plugin.save();
+          }),
+        );
+      },
+      desc,
     );
   function pick(
     name: string,
     value: string,
     save: (v: string) => void,
     folder = false,
+    extra?: Row["render"],
+    id?: string,
   ) {
-    const r = row(name, value || "None");
-    r.addButton((b) =>
-      b.setButtonText("Browse").onClick(() => {
-        const files = folder
-          ? app.vault.getAllFolders(true).map((f: TFolder) => f.path)
-          : app.vault.getMarkdownFiles().map((f: TFile) => f.path);
-        new Picker(
-          app,
-          files,
-          (item) => item,
-          (item) => {
-            save(item === "/" ? "" : item);
-            refresh();
-          },
-        ).open();
-      }),
-    );
-    if (value)
-      r.addExtraButton((b) =>
-        b
-          .setIcon("x")
-          .setTooltip("Clear")
-          .onClick(() => {
-            save("");
-            refresh();
+    row(
+      name,
+      (r) => {
+        r.setDesc(value || "None");
+        r.addButton((b) =>
+          b.setButtonText("Browse").onClick(() => {
+            const files = folder
+              ? app.vault.getAllFolders(true).map((f: TFolder) => f.path)
+              : app.vault.getMarkdownFiles().map((f: TFile) => f.path);
+            new Picker(
+              app,
+              files,
+              (item) => item,
+              (item) => {
+                save(item === "/" ? "" : item);
+                refresh();
+              },
+            ).open();
           }),
-      );
-    return r;
+        );
+        if (value)
+          r.addExtraButton((b) =>
+            b
+              .setIcon("x")
+              .setTooltip("Clear")
+              .onClick(() => {
+                save("");
+                refresh();
+              }),
+          );
+        extra?.(r);
+      },
+      "",
+      id,
+    );
   }
-  row("Models").setHeading();
+  heading("Models");
   function select(
     name: string,
     current: string,
     save: (id: string) => void,
     optional = false,
   ) {
-    row(name).addDropdown((d) => {
-      if (optional) d.addOption("", "Use chat model");
-      for (const p of s.profiles) d.addOption(p.id, destination(p));
-      d.setValue(current).onChange((id) => {
-        save(id);
-        refresh();
+    row(name, (r) => {
+      r.addDropdown((d) => {
+        if (optional) d.addOption("", "Use chat model");
+        for (const p of s.profiles) d.addOption(p.id, destination(p));
+        d.setValue(current).onChange((id) => {
+          save(id);
+          refresh();
+        });
       });
     });
   }
   select("Chat profile", s.chat, (id) => (s.chat = id));
   select("Daily profile", s.daily, (id) => (s.daily = id), true);
   let service: Service = "Codex";
-  row("New profile")
-    .addDropdown((d) => {
+  row("New profile", (r) => {
+    r.addDropdown((d) => {
       for (const name of services) d.addOption(name, name);
       d.onChange((v) => (service = v as Service));
-    })
-    .addButton((b) =>
+    }).addButton((b) =>
       b.setButtonText("Add").onClick(() => {
         const p = profile(service);
         s.profiles.push(p);
@@ -223,6 +272,7 @@ function settings(plugin: TerminalPlugin, el: HTMLElement) {
         refresh();
       }),
     );
+  });
   const current = plugin.chat();
   text("Profile name", current.name, (v) => (current.name = v));
   let draft = current.endpoint;
@@ -230,52 +280,58 @@ function settings(plugin: TerminalPlugin, el: HTMLElement) {
   if (custom) {
     row(
       "Base URL",
+      (r) => {
+        r.addText((t) =>
+          t.setValue(current.endpoint).onChange((v) => {
+            draft = v.trim();
+          }),
+        ).addButton((b) =>
+          b.setButtonText("Save URL").onClick(() => {
+            if (!validBase(draft)) {
+              new Notice(
+                "Invalid base URL. Remove credentials, query parameters and fragments.",
+              );
+              return;
+            }
+            if (current.endpoint !== draft) {
+              current.endpoint = draft;
+              current.effort = "";
+            }
+            refresh();
+          }),
+        );
+      },
       "Use HTTPS or loopback HTTP. Save the URL before the key. Changing it disconnects the saved key.",
-    )
-      .addText((t) =>
-        t.setValue(current.endpoint).onChange((v) => {
-          draft = v.trim();
-        }),
-      )
-      .addButton((b) =>
-        b.setButtonText("Save URL").onClick(() => {
-          if (!validBase(draft)) {
-            new Notice(
-              "Invalid base URL. Remove credentials, query parameters and fragments.",
-            );
-            return;
-          }
-          if (current.endpoint !== draft) {
-            current.endpoint = draft;
-            current.effort = "";
-          }
-          refresh();
-        }),
-      );
+    );
   }
   if (current.service === "Codex")
-    row(
-      "Existing CLI login",
-      "Run codex login. Requires file-based credentials and codex on PATH.",
-    );
+    row("Existing CLI login", (r) => {
+      r.setDesc(
+        "Run codex login. Requires file-based credentials and codex on PATH.",
+      );
+    });
   else {
     let secret = "";
-    row("API key", "Stored in SecretStorage. Save empty to clear.")
-      .addText((t) => {
-        t.inputEl.type = "password";
-        t.inputEl.autocomplete = "off";
-        t.onChange((v) => (secret = v.trim()));
-      })
-      .addButton((b) =>
-        b.setButtonText("Save key").onClick(() => {
-          if (custom && (draft !== current.endpoint || !validBase(draft))) {
-            new Notice("Save the base URL first.");
-            return;
-          }
-          app.secretStorage.setSecret(plugin.secretId(current), secret);
-          refresh();
-        }),
-      );
+    row(
+      "API key",
+      (r) => {
+        r.addText((t) => {
+          t.inputEl.type = "password";
+          t.inputEl.autocomplete = "off";
+          t.onChange((v) => (secret = v.trim()));
+        }).addButton((b) =>
+          b.setButtonText("Save key").onClick(() => {
+            if (custom && (draft !== current.endpoint || !validBase(draft))) {
+              new Notice("Save the base URL first.");
+              return;
+            }
+            app.secretStorage.setSecret(plugin.secretId(current), secret);
+            refresh();
+          }),
+        );
+      },
+      "Stored in SecretStorage. Save empty to clear.",
+    );
   }
   text(
     "Model ID",
@@ -288,18 +344,25 @@ function settings(plugin: TerminalPlugin, el: HTMLElement) {
   );
   row(
     "Model commands",
+    (r) => {
+      r.addButton((b) =>
+        b
+          .setButtonText("Manage")
+          .onClick(() => new ModelCommands(plugin).open()),
+      );
+    },
     "Save slash prompts for the selected profile and model.",
-  ).addButton((b) =>
-    b.setButtonText("Manage").onClick(() => new ModelCommands(plugin).open()),
   );
   if (s.profiles.length > 1)
-    row("Remove selected profile").addButton((b) =>
-      b.setButtonText("Remove").onClick(() => {
-        removeProfile(s, current);
-        refresh();
-      }),
-    );
-  row("Permissions for this vault").setHeading();
+    row("Remove selected profile", (r) => {
+      r.addButton((b) =>
+        b.setButtonText("Remove").onClick(() => {
+          removeProfile(s, current);
+          refresh();
+        }),
+      );
+    });
+  heading("Permissions for this vault");
   toggle(
     "Active note",
     s.active,
@@ -347,7 +410,7 @@ function settings(plugin: TerminalPlugin, el: HTMLElement) {
     },
     "Send daily note and configured sources on /today.",
   );
-  row("Daily workflow").setHeading();
+  heading("Daily workflow");
   toggle("Enable /today", s.enabled, (v) => (s.enabled = v));
   pick("Daily notes folder", s.folder, (v) => (s.folder = v), true);
   pick("Template", s.template, (v) => (s.template = v));
@@ -358,32 +421,40 @@ function settings(plugin: TerminalPlugin, el: HTMLElement) {
     (v) => (s.zone = v),
     "IANA name or blank for system zone.",
   );
-  pick("Work log", s.external || s.log, (v) => {
-    s.log = v;
-    s.external = "";
-  }).addButton((b) =>
-    b.setButtonText("External file").onClick(() => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = ".md";
-      input.onchange = () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        const path =
-          require("electron").webUtils?.getPathForFile(file) ??
-          (file as File & { path?: string }).path;
-        if (path && /\.md$/i.test(path)) {
-          s.external = path;
-          s.log = "";
-          refresh();
-        }
-      };
-      input.click();
-    }),
+  pick(
+    "Work log",
+    s.external || s.log,
+    (v) => {
+      s.log = v;
+      s.external = "";
+    },
+    false,
+    (r) => {
+      r.addButton((b) =>
+        b.setButtonText("External file").onClick(() => {
+          const input = createEl("input");
+          input.type = "file";
+          input.accept = ".md";
+          input.onchange = () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            const path =
+              webUtils?.getPathForFile(file) ??
+              (file as File & { path?: string }).path;
+            if (path && /\.md$/i.test(path)) {
+              s.external = path;
+              s.log = "";
+              refresh();
+            }
+          };
+          input.click();
+        }),
+      );
+    },
   );
   text("Log heading format", s.logFormat, (v) => (s.logFormat = v));
   pick("Workflow instructions", s.workflow, (v) => (s.workflow = v));
-  for (const file of s.extra)
+  for (const [index, file] of s.extra.entries())
     pick(
       "Additional context",
       file,
@@ -391,15 +462,18 @@ function settings(plugin: TerminalPlugin, el: HTMLElement) {
         (s.extra = [
           ...new Set(s.extra.map((f) => (f === file ? v : f)).filter(Boolean)),
         ]),
+      false,
+      undefined,
+      "context-" + index,
     );
   pick("Add source", "", (v) => {
     if (v && !s.extra.includes(v)) s.extra.push(v);
   });
   if (s.helper)
-    row(
-      "Trusted local context",
-      s.helper.path + " · SHA-256 " + s.helper.sha256.slice(0, 12),
-    );
+    row("Trusted local context", (r) => {
+      if (s.helper)
+        r.setDesc(s.helper.path + " · SHA-256 " + s.helper.sha256.slice(0, 12));
+    });
   toggle(
     "Apply safe additions automatically",
     s.auto,
@@ -407,67 +481,78 @@ function settings(plugin: TerminalPlugin, el: HTMLElement) {
     "Only /today. Replacements and deletions require review.",
   );
   toggle("Show diff after automatic updates", s.show, (v) => (s.show = v));
-  row("Appearance").setHeading();
+  heading("Appearance");
   const a = plugin.look;
   row(
     "ASCII welcome",
+    (r) => {
+      r.addToggle((c) =>
+        c.setValue(a.welcome).onChange((value) => {
+          a.welcome = value;
+          plugin.style();
+        }),
+      );
+    },
     "Show PROMPT and command shortcuts in new chats.",
-  ).addToggle((c) =>
-    c.setValue(a.welcome).onChange((value) => {
-      a.welcome = value;
-      plugin.style();
-    }),
   );
-  row("Font size").addSlider((c) =>
-    c
-      .setLimits(10, 24, 1)
-      .setValue(a.size)
-      .setDynamicTooltip()
-      .onChange((v) => {
-        a.size = v;
+  row("Font size", (r) => {
+    r.addSlider((c) => {
+      const legacy = !requireApiVersion("1.13.0");
+      if (legacy) c.sliderEl.title = String(a.size);
+      c.setLimits(10, 24, 1)
+        .setValue(a.size)
+        .onChange((v) => {
+          if (legacy) c.sliderEl.title = String(v);
+          a.size = v;
+          plugin.style();
+        });
+    });
+  });
+  row("Compact", (r) => {
+    r.addToggle((c) =>
+      c.setValue(a.compact).onChange((v) => {
+        a.compact = v;
         plugin.style();
       }),
-  );
-  row("Compact").addToggle((c) =>
-    c.setValue(a.compact).onChange((v) => {
-      a.compact = v;
-      plugin.style();
-    }),
-  );
-  row("Accent")
-    .addColorPicker((c) =>
+    );
+  });
+  row("Accent", (r) => {
+    r.addColorPicker((c) =>
       c
         .setValue(a.accent || (app.isDarkMode() ? "#77baff" : "#1461b8"))
         .onChange((v) => {
           a.accent = v;
           plugin.style();
         }),
-    )
-    .addButton((b) =>
+    ).addButton((b) =>
       b.setButtonText("Default blue").onClick(() => {
         a.accent = "";
         plugin.style();
         refresh();
       }),
     );
+  });
   row(
     "Local conversations",
-    "Delete stored transcripts on this device.",
-  ).addButton((b) =>
-    b
-      .setWarning()
-      .setButtonText("Delete all")
-      .onClick(() => {
-        void confirmAction(
-          app,
-          "Permanently delete all local conversations for this vault?",
-          "Delete",
-        ).then((ok) => {
-          if (ok) {
-            clearHistory(app);
-            plugin.resetViews();
-          }
+    (r) => {
+      r.addButton((b) => {
+        if (typeof b.setDestructive === "function") b.setDestructive();
+        else b.buttonEl.addClass("mod-warning");
+        b.setButtonText("Delete all").onClick(() => {
+          void confirmAction(
+            app,
+            "Permanently delete all local conversations for this vault?",
+            "Delete",
+          ).then((ok) => {
+            if (ok) {
+              clearHistory(app);
+              plugin.resetViews();
+            }
+          });
         });
-      }),
+      });
+    },
+    "Delete stored transcripts on this device.",
   );
+  return groups;
 }

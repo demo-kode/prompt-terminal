@@ -1,4 +1,12 @@
 import { lookupSpec, type Lookup } from "./lookup";
+import { setTimeout, clearTimeout } from "node:timers";
+import {
+  abortError,
+  isList,
+  isRecord,
+  parseObject,
+  record,
+} from "./validation";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm, symlink } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -39,6 +47,40 @@ interface LimitWindow {
   windowDurationMins?: number;
   resetsAt?: number;
 }
+function limitWindow(value: unknown): LimitWindow | undefined {
+  if (!isRecord(value) || typeof value.usedPercent !== "number") return;
+  const { usedPercent, windowDurationMins, resetsAt } = value;
+  return {
+    usedPercent,
+    windowDurationMins:
+      typeof windowDurationMins === "number" ? windowDurationMins : undefined,
+    resetsAt: typeof resetsAt === "number" ? resetsAt : undefined,
+  };
+}
+
+export function codexModels(data: unknown): Model[] {
+  if (!isList(data)) throw Error("Invalid Codex model list.");
+  const models: Model[] = [];
+  for (const item of data) {
+    if (!isRecord(item) || item.hidden || typeof item.model !== "string")
+      continue;
+    const efforts: string[] = [];
+    if (isList(item.supportedReasoningEfforts)) {
+      for (const effort of item.supportedReasoningEfforts) {
+        if (isRecord(effort) && typeof effort.reasoningEffort === "string")
+          efforts.push(effort.reasoningEffort);
+      }
+    }
+    models.push({
+      id: item.model,
+      efforts,
+      default: item.isDefault === true,
+      tools: false,
+    });
+  }
+  return models;
+}
+
 export function usageText(limits: {
   primary?: LimitWindow;
   secondary?: LimitWindow;
@@ -121,7 +163,7 @@ async function session(
         const cancel = () => {
           if (thread && id)
             send("turn/interrupt", { threadId: thread, turnId: id });
-          reject(signal.reason);
+          reject(abortError(signal));
         };
         signal.addEventListener("abort", cancel, { once: true });
         child.once("close", () => {
@@ -135,13 +177,16 @@ async function session(
         if (signal.aborted) return cancel();
         const handleLine = (line: string) => {
           try {
-            const {
-              method,
-              params: q,
-              result,
-              error,
-              id: rid,
-            } = JSON.parse(line);
+            const message = parseObject(line);
+            const { method, error, id: rid } = message;
+            if (
+              rid != null &&
+              typeof rid !== "number" &&
+              typeof rid !== "string"
+            )
+              return fail("Invalid Codex request ID.");
+            const q = record(message.params);
+            const result = record(message.result);
             if (
               method === "item/tool/call" &&
               rid != null &&
@@ -182,7 +227,7 @@ async function session(
               send("initialized", {});
               send("account/read", { refreshToken: false }, 2);
             } else if (rid === 2) {
-              if (!result.account)
+              if (!isRecord(result?.account))
                 return fail(
                   "Run codex login with file-based credential storage.",
                 );
@@ -204,20 +249,17 @@ async function session(
                   4,
                 );
             } else if (rid === 6 && inspect) {
-              inspect(usageText(result.rateLimits ?? {}));
+              const limits = record(result?.rateLimits);
+              inspect(
+                usageText({
+                  primary: limitWindow(limits?.primary),
+                  secondary: limitWindow(limits?.secondary),
+                }),
+              );
               resolve([]);
             } else if (rid === 3) {
-              for (const m of result.data)
-                if (!m.hidden)
-                  models.push({
-                    id: m.model,
-                    efforts: m.supportedReasoningEfforts.map(
-                      (e: { reasoningEffort: string }) => e.reasoningEffort,
-                    ),
-                    default: m.isDefault,
-                    tools: false,
-                  });
-              if (result.nextCursor)
+              for (const model of codexModels(result?.data)) models.push(model);
+              if (typeof result?.nextCursor === "string" && result.nextCursor)
                 send(
                   "model/list",
                   { cursor: result.nextCursor, limit: 100 },
@@ -226,11 +268,14 @@ async function session(
               else resolve(models);
             } else if (rid === 4 && turn) {
               if (
-                result.modelProvider !== "openai" ||
-                result.sandbox.type !== "readOnly"
+                result?.modelProvider !== "openai" ||
+                record(result.sandbox)?.type !== "readOnly"
               )
                 return fail("Unexpected Codex provider or permissions.");
-              thread = result.thread.id;
+              const threadId = record(result.thread)?.id;
+              if (typeof threadId !== "string" || !threadId)
+                return fail("Invalid Codex thread ID.");
+              thread = threadId;
               send(
                 "turn/start",
                 {
@@ -246,29 +291,38 @@ async function session(
                 },
                 5,
               );
-            } else if (rid === 5) id = result.turn.id;
-            else if (q?.threadId === thread && turn && thread) {
+            } else if (rid === 5) {
+              const turnId = record(result?.turn)?.id;
+              if (typeof turnId !== "string" || !turnId)
+                return fail("Invalid Codex turn ID.");
+              id = turnId;
+            } else if (q?.threadId === thread && turn && thread) {
               if (method === "item/agentMessage/delta") {
+                if (typeof q.delta !== "string")
+                  return fail("Invalid Codex message.");
                 if (text.length + q.delta.length > 2_000_000)
                   return fail("Response too large.");
                 text += q.delta;
                 turn.delta(q.delta);
               }
+              const item = record(q.item);
               if (
                 method === "item/completed" &&
-                q.item.type === "agentMessage" &&
+                item?.type === "agentMessage" &&
                 !text
               ) {
-                if (q.item.text.length > 2_000_000)
+                if (typeof item.text !== "string")
+                  return fail("Invalid Codex message.");
+                if (item.text.length > 2_000_000)
                   return fail("Response too large.");
-                text = q.item.text;
+                text = item.text;
                 turn.delta(text);
               }
               if (method === "error" && !q.willRetry)
                 fail("Codex request failed. Check account and model access.");
               if (method === "turn/completed" && !finished) {
                 finished = true;
-                if (q.turn.status !== "completed" || !text.trim())
+                if (record(q.turn)?.status !== "completed" || !text.trim())
                   fail("Codex turn incomplete.");
                 else resolve([]);
               }

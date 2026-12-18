@@ -1,4 +1,12 @@
 import { Buffer } from "node:buffer";
+import {
+  abortError,
+  isList,
+  isRecord,
+  parseObject,
+  record,
+  strings,
+} from "./validation";
 import { validBase } from "./endpoints";
 import { withLookup } from "./lookup";
 import { request as http, type IncomingMessage } from "node:http";
@@ -64,7 +72,7 @@ export function provider(p: Profile, key: string): Provider {
       req.on("error", () =>
         reject(
           signal.aborted
-            ? signal.reason
+            ? abortError(signal)
             : Error("Provider unavailable. Check endpoint and connection."),
         ),
       );
@@ -76,12 +84,13 @@ export function provider(p: Profile, key: string): Provider {
     const buffers: Buffer[] = [];
     let size = 0;
     for await (const chunk of res) {
+      if (!Buffer.isBuffer(chunk)) throw Error("Invalid model catalog.");
       size += chunk.length;
       if (size > 8_000_000) throw Error("Model catalog too large.");
       buffers.push(chunk);
     }
     try {
-      return JSON.parse(Buffer.concat(buffers, size).toString("utf8"));
+      return parseObject(Buffer.concat(buffers, size).toString("utf8"));
     } catch {
       throw Error("Invalid model catalog.");
     }
@@ -91,14 +100,15 @@ export function provider(p: Profile, key: string): Provider {
       ? async (signal) => {
           if (!p.model) throw Error("Choose a model first.");
           const info = await catalog("/api/show", signal, { model: p.model });
+          const details = record(info.details);
           return [
             p.model,
-            info.details?.family,
-            info.details?.parameter_size,
-            info.details?.quantization_level,
-            info.capabilities?.join(", "),
+            details?.family,
+            details?.parameter_size,
+            details?.quantization_level,
+            strings(info.capabilities)?.join(", "),
           ]
-            .filter(Boolean)
+            .filter((value) => typeof value === "string" && value)
             .join(" · ");
         }
       : undefined,
@@ -111,33 +121,41 @@ export function provider(p: Profile, key: string): Provider {
           : "/models";
       do {
         const reply = await catalog(next, signal);
-        for (const item of ollama ? reply.models : reply.data) {
+        const entries = ollama ? reply.models : reply.data;
+        if (!isList(entries)) throw Error("Invalid model catalog.");
+        for (const item of entries) {
+          if (!isRecord(item)) continue;
           const id = ollama ? item.name : item.id;
           if (typeof id !== "string") continue;
-          const cap = item.capabilities;
-          const efforts = cap?.effort;
-          const levels =
-            item.supported_reasoning_efforts ?? item.reasoning_efforts;
+          const cap = record(item.capabilities);
+          const tools = record(cap?.tools)?.supported;
+          const efforts = record(cap?.effort);
+          const levels = strings(
+            item.supported_reasoning_efforts ?? item.reasoning_efforts,
+          );
           list.push({
             id,
-            efforts: Array.isArray(levels)
-              ? levels.filter((l) => typeof l === "string")
-              : efforts?.supported
+            efforts:
+              levels ??
+              (efforts?.supported === true
                 ? ["low", "medium", "high", "xhigh", "max"].filter(
-                    (l) => efforts[l]?.supported,
+                    (l) => record(efforts[l])?.supported === true,
                   )
-                : [],
-            tools: cap?.tools?.supported ?? null,
+                : []),
+            tools: typeof tools === "boolean" ? tools : null,
           });
         }
         next =
-          anthropic && reply.has_more && reply.last_id
+          anthropic &&
+          reply.has_more &&
+          typeof reply.last_id === "string" &&
+          reply.last_id
             ? "/models?limit=100&after_id=" + encodeURIComponent(reply.last_id)
             : "";
       } while (next && list.length < 2000);
       if (ollama && p.model && list.some((m) => m.id === p.model)) {
-        const caps = (await catalog("/api/show", signal, { model: p.model }))
-          .capabilities;
+        const info = await catalog("/api/show", signal, { model: p.model });
+        const caps = strings(info.capabilities);
         const selected = list.find((m) => m.id === p.model)!;
         selected.tools = caps?.includes("tools") ?? null;
         if (caps?.includes("thinking"))
@@ -218,27 +236,36 @@ export async function readStream(
         done = true;
         break;
       }
-      let event;
+      let event: Record<string, unknown>;
       try {
-        event = JSON.parse(data);
+        event = parseObject(data);
       } catch {
         throw Error("Invalid stream data.");
       }
       if (event.error || event.type === "error")
         throw Error("Provider reported a stream error.");
+      const choice = isList(event.choices)
+        ? record(event.choices[0])
+        : undefined;
+      const change = record(event.delta);
       const stop =
-        event.choices?.[0]?.finish_reason ??
-        event.delta?.stop_reason ??
-        event.done_reason;
-      if (stop && !["stop", "end_turn", "stop_sequence"].includes(stop))
+        choice?.finish_reason ?? change?.stop_reason ?? event.done_reason;
+      if (
+        stop != null &&
+        stop !== "" &&
+        (typeof stop !== "string" ||
+          !["stop", "end_turn", "stop_sequence"].includes(stop))
+      )
         throw Error("Incomplete response or unsupported tool request.");
       const chunk =
         kind === "anthropic"
-          ? event.delta?.text
+          ? change?.text
           : kind === "ollama"
-            ? event.message?.content
-            : event.choices?.[0]?.delta?.content;
-      if (typeof chunk === "string" && chunk) {
+            ? record(event.message)?.content
+            : record(choice?.delta)?.content;
+      if (chunk != null && typeof chunk !== "string")
+        throw Error("Invalid stream data.");
+      if (chunk) {
         if ((size += chunk.length) > 2000000)
           throw Error("Response too large.");
         seen ||= !!chunk.trim();

@@ -15,7 +15,7 @@ import { saveLocal, loadLocal, localKey } from "../src/local";
 import { validBase } from "../src/endpoints";
 import { checkedNote, sameFile } from "../src/paths";
 
-test("removing a daily recipient requires new consent even when another profile remains", () => {
+void test("removing a daily recipient requires new consent even when another profile remains", () => {
   const s = defaults(),
     p = profile("Ollama");
   s.profiles.push(p);
@@ -30,7 +30,7 @@ test("removing a daily recipient requires new consent even when another profile 
   assert.deepEqual(s.vaultReaders, []);
   assert(!s.fullNoteReaders.includes(recipient(s.profiles[0])));
 });
-test("full text and lookup permissions are independent and scoped to a recipient", () => {
+void test("full text and lookup permissions are independent and scoped to a recipient", () => {
   const s = defaults(),
     p = profile("Ollama");
   assert.equal(s.fullNoteReaders.length, 0);
@@ -43,7 +43,7 @@ test("full text and lookup permissions are independent and scoped to a recipient
   );
   assert(!s.fullNoteReaders.includes(recipient(profile("Ollama"))));
 });
-test("invalid endpoints never reach labels or stored configuration, including legacy grants", async () => {
+void test("invalid endpoints never reach labels or stored configuration, including legacy grants", async () => {
   const s = defaults();
   const p = {
     ...profile("OpenAI-compatible"),
@@ -96,7 +96,7 @@ test("invalid endpoints never reach labels or stored configuration, including le
   ])
     assert(validBase(value));
 });
-test("reject linked folders, missing children under links, hard links and non-note paths", async (t) => {
+void test("reject linked folders, missing children under links, hard links and non-note paths", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pt-boundary-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const root = join(dir, "vault"),

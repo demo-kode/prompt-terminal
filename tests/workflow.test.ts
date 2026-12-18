@@ -1,4 +1,5 @@
 import { proposedEdits } from "../src/edits";
+import { parseObject } from "../src/validation";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -13,6 +14,7 @@ import {
 } from "../src/workflow";
 import {
   defaults,
+  example,
   profile,
   recipient,
   needsConsent,
@@ -46,7 +48,7 @@ function memory(files: Record<string, string> = {}): Store {
     },
   };
 }
-test("zoned day and safe target", () => {
+void test("zoned day and safe target", () => {
   assert.equal(
     dateParts("America/New_York", new Date("2026-01-02T03:00Z")),
     "2026-01-01",
@@ -54,7 +56,7 @@ test("zoned day and safe target", () => {
   for (const path of ["/private", "../foo", ".config", "path/../path", "a\\b"])
     assert.throws(() => notePath(path, "now"));
 });
-test("exact dated section handles fences, subheadings, CRLF and adjacent dates", () => {
+void test("exact dated section handles fences, subheadings, CRLF and adjacent dates", () => {
   assert.equal(
     section(
       "## 2025-01-10\nother\n## 2025-01-1\r\n### Title\r\n~~~\n## Example\n~~~\n## Next\nsecret",
@@ -63,7 +65,7 @@ test("exact dated section handles fences, subheadings, CRLF and adjacent dates",
     "### Title\n~~~\n## Example\n~~~",
   );
 });
-test("daily permission precedes reads and missing context stays null", async () => {
+void test("daily permission precedes reads and missing context stays null", async () => {
   const s = defaults();
   const files = { "t.md": "# {{date}}" };
   const warnings: string[] = [];
@@ -86,10 +88,10 @@ test("daily permission precedes reads and missing context stays null", async () 
   s.template = "t.md";
   const data = await run();
   assert.equal(warnings.length, 2);
-  assert.deepEqual(JSON.parse(data.prompt), {
+  assert.deepEqual(parseObject(data.prompt), {
     date: "day",
     current: "# day",
-    workflow: JSON.parse(data.prompt).workflow,
+    workflow: example,
     log: null,
     context: [null],
     instructions: "",
@@ -97,7 +99,7 @@ test("daily permission precedes reads and missing context stays null", async () 
   s.log = data.path;
   await assert.rejects(run(), /overlaps/);
 });
-test("repeat run reads previous content, refuses conflicting writes and undo", async () => {
+void test("repeat run reads previous content, refuses conflicting writes and undo", async () => {
   const s = defaults();
   s.sources = true;
   s.log = "log.md";
@@ -110,7 +112,7 @@ test("repeat run reads previous content, refuses conflicting writes and undo", a
   await assert.rejects(apply(store, first), /exists/);
   const next = await run();
   assert.equal(next.before, first.after);
-  assert.equal(JSON.parse(next.prompt).log, "Done");
+  assert.equal(parseObject(next.prompt).log, "Done");
   await apply(store, first, true);
   assert.equal(await store.read(first.path), null);
   files[first.path] = "manual\n";
@@ -130,7 +132,7 @@ test("repeat run reads previous content, refuses conflicting writes and undo", a
     await assert.rejects(apply(store, change, undo), /changed/);
   await assert.rejects(apply(store, { ...change, after: "" }), /Invalid/);
 });
-test("profile switch and endpoint changes require consent, model changes preserve context", () => {
+void test("profile switch and endpoint changes require consent, model changes preserve context", () => {
   const p = profile("OpenAI-compatible");
   const c: Conversation = {
     recipient: recipient(p),
@@ -142,10 +144,10 @@ test("profile switch and endpoint changes require consent, model changes preserv
   assert.ok(needsConsent(c, { ...p, endpoint: "https://example.org" }));
   assert.ok(needsConsent(c, profile(p.service)));
 });
-test("private preferences and history never enter synced appearance", () => {
+void test("private preferences and history never enter synced appearance", () => {
   const settings = defaults();
   settings.external = "private.md";
-  const local = new Map();
+  const local = new Map<string, unknown>();
   const app = {
     saveLocalStorage: (k: string, v: unknown) => local.set(k, v),
     loadLocalStorage: (k: string) => local.get(k),
@@ -165,7 +167,7 @@ test("private preferences and history never enter synced appearance", () => {
     accent: "",
   });
 });
-test("external log read-only, reject untrusted helper", async (t) => {
+void test("external log read-only, reject untrusted helper", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pt-"));
   t.after(() => rm(dir, { recursive: true }));
   const path = join(dir, "sample.md");
@@ -178,7 +180,7 @@ test("external log read-only, reject untrusted helper", async (t) => {
   assert.equal(await readFile(path, "utf8"), "hello");
 });
 
-test("welcome defaults on for existing settings and respects explicit opt-out", () => {
+void test("welcome defaults on for existing settings and respects explicit opt-out", () => {
   assert.equal(appearance(null).welcome, true);
   assert.deepEqual(appearance({ size: 14, compact: true, accent: "#1144ff" }), {
     size: 14,
@@ -189,7 +191,7 @@ test("welcome defaults on for existing settings and respects explicit opt-out", 
   assert.equal(appearance(appearance({ welcome: false })).welcome, false);
 });
 
-test("reject overlapping daily target before reading or exposing external log content", async () => {
+void test("reject overlapping daily target before reading or exposing external log content", async () => {
   const s = { ...defaults(), sources: true, external: "outside.md" };
   const store = memory();
   store.read = async () => assert.fail("overlap must precede all reads");
@@ -201,7 +203,7 @@ test("reject overlapping daily target before reading or exposing external log co
     /Read-only work log/,
   );
 });
-test("exclude incomplete fences and duplicate work logs from daily context", async () => {
+void test("exclude incomplete fences and duplicate work logs from daily context", async () => {
   const s = {
     ...defaults(),
     sources: true,
@@ -222,12 +224,13 @@ test("exclude incomplete fences and duplicate work logs from daily context", asy
       if (warn) warnings.push(label);
     },
   );
-  assert.equal(JSON.parse(data.prompt).log, null);
-  assert.deepEqual(JSON.parse(data.prompt).context, [null]);
+  const prompt = parseObject(data.prompt);
+  assert.equal(prompt.log, null);
+  assert.deepEqual(prompt.context, [null]);
   assert.equal(warnings.length, 2);
   assert(!data.prompt.includes("other day"));
 });
-test("only plain additions in simple daily notes can be automatic", () => {
+void test("only plain additions in simple daily notes can be automatic", () => {
   const before = "# Day\n## Tasks\n- Existing\n";
   const eligible = (text: string) =>
     safeToApply({ path: "Day.md", before, after: before + text });
@@ -268,7 +271,7 @@ test("only plain additions in simple daily notes can be automatic", () => {
   );
 });
 
-test("plain chat edits preserve line endings and support a single group undo", async () => {
+void test("plain chat edits preserve line endings and support a single group undo", async () => {
   const files: Record<string, string> = {
     "A.md": "First\r\n\r\n",
     "B.md": "Second\n",
@@ -295,7 +298,7 @@ test("plain chat edits preserve line endings and support a single group undo", a
   await applyGroup(store, group, true);
   assert.deepEqual(files, original);
 });
-test("questions remain text, exact replacements treat replacement syntax literally", async () => {
+void test("questions remain text, exact replacements treat replacement syntax literally", async () => {
   const store = memory({ "A.md": "Name $1\nName" });
   const sources = new Map([["A.md", undefined]]);
   assert.equal(
@@ -312,7 +315,7 @@ test("questions remain text, exact replacements treat replacement syntax literal
   await assert.rejects(proposal("Name"), /unique/);
   await assert.rejects(proposal("missing"), /unique/);
 });
-test("reject unsafe, incomplete, duplicate, unavailable and out-of-scope proposals", async () => {
+void test("reject unsafe, incomplete, duplicate, unavailable and out-of-scope proposals", async () => {
   const store = memory({ "A.md": "A", "Protected.md": "P" });
   store.checkTarget = async (path) => {
     if (path === "Protected.md") throw Error("Read-only source.");
@@ -340,10 +343,10 @@ test("reject unsafe, incomplete, duplicate, unavailable and out-of-scope proposa
   }
   await assert.rejects(proposedEdits("NOTE_EDITS [", sources, store));
 });
-test("a stale group stops before any writes, and a later failure restores earlier notes", async () => {
+void test("a stale group stops before any writes, and a later failure restores earlier notes", async () => {
   const files: Record<string, string> = { "A.md": "one", "B.md": "two" };
   const store = memory(files),
-    replace = store.replace;
+    replace = store.replace.bind(store);
   const group = Object.entries(files).map(([path, before]) => ({
     path,
     before,
@@ -363,10 +366,10 @@ test("a stale group stops before any writes, and a later failure restores earlie
   assert.deepEqual(files, { "A.md": "one", "B.md": "two" });
 });
 
-test("failed verification includes the last write in group recovery", async () => {
+void test("failed verification includes the last write in group recovery", async () => {
   const files: Record<string, string> = { "A.md": "one", "B.md": "two" };
   const store = memory(files),
-    read = store.read;
+    read = store.read.bind(store);
   const group = Object.entries(files).map(([path, before]) => ({
     path,
     before,

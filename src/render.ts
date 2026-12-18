@@ -7,7 +7,7 @@ export function render(app: App, el: HTMLElement, text: string) {
   const html = markdown.render(
     text.replace(
       /!?\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g,
-      (_, path, label) =>
+      (_: string, path: string, label?: string) =>
         "[" + (label || path) + "](note:" + encodeURIComponent(path) + ")",
     ),
   );
@@ -23,17 +23,20 @@ export function render(app: App, el: HTMLElement, text: string) {
     if (/^[a-z]+:/i.test(url) && !url.startsWith("note:")) continue;
     a.tabIndex = 0;
     a.addClass("internal-link");
-    const click = () => {
+    const click = async () => {
       try {
-        void app.workspace.openLinkText(
+        await app.workspace.openLinkText(
           decodeURIComponent(url.replace(/^note:/, "")),
           "",
         );
-      } catch {}
+      } catch {
+        // Leave malformed or unavailable note links inert.
+        return;
+      }
     };
-    a.onclick = click;
+    a.onclick = () => void click();
     a.onkeydown = (e) => {
-      if (e.key === "Enter") click();
+      if (e.key === "Enter") void click();
     };
   }
   el.replaceChildren(...Array.from(body.childNodes));

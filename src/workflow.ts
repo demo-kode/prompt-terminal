@@ -1,3 +1,4 @@
+import { hasControl } from "./validation";
 import { diffLines } from "diff";
 import type { Local } from "./types";
 import { example } from "./types";
@@ -43,7 +44,10 @@ export function notePath(folder: string, name: string) {
       .split("/")
       .some(
         (part) =>
-          !part || part.startsWith(".") || /[\\:*?"<>|\x00-\x1f]/.test(part),
+          !part ||
+          part.startsWith(".") ||
+          /[\\:*?"<>|]/.test(part) ||
+          hasControl(part),
       )
   )
     throw Error("Invalid daily note path.");

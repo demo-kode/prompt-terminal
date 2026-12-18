@@ -17,7 +17,6 @@ import {
   destination,
   recipient,
   needsConsent,
-  type Profile,
   type Conversation,
   type Model,
   type Message,
@@ -314,7 +313,7 @@ export class Terminal extends ItemView {
         }
       }
     }
-    const match = v.match(/(?:^|\s)@([^@\s\[\]]*)$/);
+    const match = v.match(/(?:^|\s)@([^@\s[\]]*)$/);
     if (match && this.plugin.local.search) {
       for (const f of this.app.vault
         .getMarkdownFiles()

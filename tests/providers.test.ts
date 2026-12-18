@@ -5,7 +5,7 @@ import { Readable } from "node:stream";
 import { provider, endpoint, readStream } from "../src/providers";
 import { profile } from "../src/types";
 const signal = AbortSignal.timeout(10000);
-test("reject unsafe transport and missing credentials", () => {
+void test("reject unsafe transport and missing credentials", () => {
   for (const url of [
     "http://example.org",
     "https://test@example.invalid",
@@ -17,7 +17,7 @@ test("reject unsafe transport and missing credentials", () => {
   for (const kind of ["OpenAI", "Anthropic"] as const)
     assert.throws(() => provider(profile(kind), ""), /key/);
 });
-test("all streaming protocols require completion and reject truncation", async () => {
+void test("all streaming protocols require completion and reject truncation", async () => {
   const data = [
     [
       "anthropic",
@@ -45,7 +45,7 @@ test("all streaming protocols require completion and reject truncation", async (
     await assert.rejects(run(chunk), /interrupted/);
   }
 });
-test("HTTP discovery, unauthorized key, cancellation and unavailable provider", async (t) => {
+void test("HTTP discovery, unauthorized key, cancellation and unavailable provider", async (t) => {
   let requests = 0;
   const server = createServer((req, res) => {
     requests++;
@@ -99,7 +99,7 @@ test("HTTP discovery, unauthorized key, cancellation and unavailable provider", 
   await assert.rejects(client.models(signal), /unavailable/);
 });
 
-test("raw event limits apply before parsing even for ignored or unfinished lines", async () => {
+void test("raw event limits apply before parsing even for ignored or unfinished lines", async () => {
   for (const chunks of [
     ["x".repeat(1_048_577)],
     ["data: ", "x".repeat(700000), "x".repeat(400000)],
@@ -112,7 +112,7 @@ test("raw event limits apply before parsing even for ignored or unfinished lines
     assert(res.destroyed);
   }
 });
-test("stream limits count raw bytes, handle split Unicode and close idle input", async () => {
+void test("stream limits count raw bytes, handle split Unicode and close idle input", async () => {
   const { boundedLines } = await import("../src/stream");
   async function collect(input: Readable) {
     const result: string[] = [];

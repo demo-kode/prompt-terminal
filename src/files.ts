@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { open, realpath } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
@@ -26,8 +27,10 @@ export async function helperContext(
   const digest = createHash("sha256");
   try {
     if (!(await file.stat()).isFile()) throw Error("Invalid helper.");
-    for await (const chunk of file.createReadStream({ autoClose: false }))
+    for await (const chunk of file.createReadStream({ autoClose: false })) {
+      if (!Buffer.isBuffer(chunk)) throw Error("Invalid helper data.");
       digest.update(chunk);
+    }
   } finally {
     await file.close();
   }

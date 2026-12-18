@@ -25,9 +25,10 @@ export function composer(el: HTMLElement, send: () => void) {
     cls: "pt-mirror",
     attr: { "aria-hidden": "true" },
   });
-  const before = mirror.appendChild(document.createTextNode(""));
+  const doc = mirror.ownerDocument;
+  const before = mirror.appendChild(doc.createTextNode(""));
   mirror.createSpan("pt-cursor");
-  const after = mirror.appendChild(document.createTextNode(""));
+  const after = mirror.appendChild(doc.createTextNode(""));
   let composing = false;
   const sync = () => {
     const pos = input.selectionStart;

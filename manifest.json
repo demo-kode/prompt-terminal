@@ -1,7 +1,7 @@
 {
   "id": "prompt-terminal",
   "name": "Prompt Terminal",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "minAppVersion": "1.11.4",
   "description": "Ask AI about your vault, preview edits, and draft daily notes.",
   "author": "Sebastien Lemieux",

@@ -111,7 +111,10 @@ export class Preferences extends PluginSettingTab {
     super(terminal.app, terminal);
   }
   getSettingDefinitions() {
-    return sections(this.terminal, () => this.update());
+    return sections(this.terminal, () => {
+      if (requireApiVersion("1.13.0")) this.update();
+      else this.display();
+    });
   }
   // Obsidian 1.11 and 1.12 still call display().
   display() {
@@ -536,7 +539,7 @@ function sections(plugin: TerminalPlugin, redraw: () => void): Section[] {
     "Local conversations",
     (r) => {
       r.addButton((b) => {
-        if (typeof b.setDestructive === "function") b.setDestructive();
+        if (requireApiVersion("1.13.0")) b.setDestructive();
         else b.buttonEl.addClass("mod-warning");
         b.setButtonText("Delete all").onClick(() => {
           void confirmAction(

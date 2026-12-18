@@ -347,7 +347,7 @@ async function session(
             clientInfo: {
               name: "prompt_terminal",
               title: "Prompt Terminal",
-              version: "0.1.0",
+              version: "0.1.1",
             },
           },
           1,
